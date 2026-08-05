@@ -48,7 +48,7 @@ function list_projects(int $userId, array $filters = []): array
         $params[] = $filters['date_to'];
     }
 
-    $sql = 'SELECT p.*, s.name AS system_name, s.street_number, s.street_name, s.unit AS system_unit,
+    $sql = 'SELECT p.*, s.name AS system_name, s.street_number, s.street_name, s.unit,
                    s.city, s.state, s.zip, s.country
             FROM projects p
             JOIN systems s ON s.id = p.system_id
