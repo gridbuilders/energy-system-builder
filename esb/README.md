@@ -100,8 +100,9 @@ esb/
   login.php / register.php / logout.php
   account_settings.php  - account tier (standard/commercial)
   dashboard.php         - summary cards + monthly chart for a System
-  systems.php             - create / edit details (name, address, owner) / delete Systems
+  systems.php             - create / edit name + Real Estate assignment / delete Systems
   system_edit.php          - the engineering inputs form (every adjustable field)
+  real_estate.php            - Real Estate CRUD: the fixed property (address + Contact) a System is built on
   microgrids.php            - create / rename / delete microgrids (System rollups)
   microgrid_edit.php         - checklist of which Systems belong to a microgrid
   microgrid_dashboard.php     - combined totals + chart across a microgrid's member Systems
@@ -109,14 +110,16 @@ esb/
   project_edit.php               - create/edit a Project: dates, manager, status, actions, materials
   presets.php               - browse + add/delete custom equipment presets
   instructions.php           - in-app user guide
-  customers.php                - CRM registry built from System owner details (commercial tier)
+  contacts.php                  - Contacts CRM: independent person records, assignable to Systems (all tiers)
   payment_settings.php          - PayPal vendor credentials + API audit log (commercial tier)
   project_payment.php            - customer-facing, tablet-handoff payment screen (commercial tier)
   includes/
     db.php                    - PDO connection (mysql or sqlite)
     auth.php                   - register/login/logout/session guard, account tier helpers
     calc.php                    - the sizing engine (pure functions)
-    system.php                   - System/inputs/calculation data access (formerly project.php)
+    system.php                   - Real Estate/System/inputs/calculation data access (formerly project.php)
+    real_estate.php               - Real Estate CRUD + lookup helpers
+    contact.php                    - Contacts CRUD + lookup helpers
     workproject.php               - Project (work order) CRUD, actions, materials
     payments.php                   - PayPal settings/audit-log + a documented capture stub
     helpers.php                   - small shared utilities (e, url, csrf, ...)

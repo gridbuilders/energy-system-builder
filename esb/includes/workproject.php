@@ -48,10 +48,11 @@ function list_projects(int $userId, array $filters = []): array
         $params[] = $filters['date_to'];
     }
 
-    $sql = 'SELECT p.*, s.name AS system_name, s.street_number, s.street_name, s.unit,
-                   s.city, s.state, s.zip, s.country
+    $sql = 'SELECT p.*, s.name AS system_name, re.street_number, re.street_name, re.unit,
+                   re.city, re.state, re.zip, re.country
             FROM projects p
             JOIN systems s ON s.id = p.system_id
+            JOIN real_estate re ON re.id = s.real_estate_id
             WHERE ' . implode(' AND ', $where) . '
             ORDER BY p.updated_at DESC';
     $stmt = db()->prepare($sql);

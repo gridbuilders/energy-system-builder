@@ -26,30 +26,35 @@ function list_user_systems(int $userId): array
 }
 
 /**
- * The concatenated street address for a System ("123 Main St Unit 4,
- * Rincón, PR 00677, United States"), or '' if no address fields are set.
- * Used as the bold card header and in every dropdown across the app.
+ * The Real Estate a System is assigned to, or null (shouldn't normally
+ * happen post-migration-010, since real_estate_id is NOT NULL, but guarded
+ * defensively in case a row is ever mid-transition).
+ */
+function get_system_real_estate(array $system): ?array
+{
+    if (empty($system['real_estate_id'])) {
+        return null;
+    }
+    return fetch_by_id('real_estate', (int) $system['real_estate_id']);
+}
+
+/**
+ * The concatenated street address of the System's assigned Real Estate
+ * ("123 Main St Unit 4, Rincón, PR 00677, United States"), or '' if the
+ * Real Estate has no address fields set. Used as the bold card header and
+ * in every dropdown across the app.
  */
 function system_address_line(array $system): string
 {
-    $line1 = trim($system['street_number'] . ' ' . $system['street_name']);
-    if (trim($system['unit']) !== '') {
-        $line1 = trim($line1 . ' Unit ' . $system['unit']);
-    }
-    $cityStateZip = trim(implode(', ', array_filter([
-        $system['city'],
-        trim($system['state'] . ' ' . $system['zip']),
-    ], fn($s) => trim($s) !== '')));
-
-    $parts = array_filter([$line1, $cityStateZip, $system['country']], fn($s) => trim((string) $s) !== '');
-    return implode(', ', $parts);
+    $realEstate = get_system_real_estate($system);
+    return $realEstate ? real_estate_address_line($realEstate) : '';
 }
 
 /**
  * The label used everywhere a System needs a single display string
- * (dropdowns, page titles): the address if one is set, otherwise the
- * System's name as a fallback so a system with no address yet is never
- * shown blank.
+ * (dropdowns, page titles): its Real Estate's address if one is set,
+ * otherwise the System's own name as a fallback so a system with no
+ * address yet is never shown blank.
  */
 function system_display_label(array $system): string
 {
@@ -57,15 +62,11 @@ function system_display_label(array $system): string
     return $address !== '' ? $address : $system['name'];
 }
 
-/** "First Last" (skips a blank middle name), or '' if no owner is set. */
-function system_owner_name(array $system): string
+/** The Contact assigned to a System's Real Estate, or null if none is set. */
+function get_system_contact(array $system): ?array
 {
-    $parts = array_filter([
-        $system['owner_first_name'],
-        $system['owner_middle_name'],
-        $system['owner_last_name'],
-    ], fn($s) => trim((string) $s) !== '');
-    return implode(' ', $parts);
+    $realEstate = get_system_real_estate($system);
+    return $realEstate ? get_real_estate_contact($realEstate) : null;
 }
 
 /** Loads inputs + the four referenced preset rows for a system. */
@@ -493,25 +494,55 @@ function save_microgrid_members(int $microgridId, int $userId, array $systemIds)
 }
 
 /**
+ * Resolves what Real Estate a System create/update should point at: an
+ * existing one (validated as $userId's own) if 'real_estate_id' is present
+ * in $details, otherwise a brand-new one provisioned from any
+ * address/contact_id fields present. Shared by create_default_system()
+ * and update_system_details() so the "pick existing vs. make a new one"
+ * logic only lives in one place.
+ */
+function resolve_real_estate_id(int $userId, array $details, string $fallbackName): int
+{
+    $realEstateId = !empty($details['real_estate_id']) ? (int) $details['real_estate_id'] : null;
+    if ($realEstateId !== null && !get_owned_real_estate($realEstateId, $userId)) {
+        $realEstateId = null;
+    }
+    if ($realEstateId === null) {
+        $realEstateId = create_real_estate($userId, [
+            'name' => $details['real_estate_name'] ?? $fallbackName,
+            'street_number' => $details['street_number'] ?? '',
+            'street_name' => $details['street_name'] ?? '',
+            'unit' => $details['unit'] ?? '',
+            'city' => $details['city'] ?? '',
+            'state' => $details['state'] ?? '',
+            'zip' => $details['zip'] ?? '',
+            'country' => $details['country'] ?? '',
+            'contact_id' => $details['contact_id'] ?? null,
+        ]);
+    }
+    return $realEstateId;
+}
+
+/**
  * Creates a new System with sensible default inputs (first preset of
  * everything) so it immediately has calculated results, plus a starter
- * Solar 100% energy source row. Address/owner fields are all optional -
- * any omitted ones are simply left blank and can be filled in later.
+ * Solar 100% energy source row.
+ *
+ * Real Estate assignment: pass an existing 'real_estate_id' (validated
+ * against $userId's own Real Estate) to attach this System to a property
+ * that already exists. Otherwise, any address/contact_id fields present in
+ * $details are used to auto-provision a brand-new Real Estate row for this
+ * System - this keeps the "type an address, hit Create" quick-add flow on
+ * systems.php working exactly as before, while still modeling the
+ * System/Real Estate split correctly underneath.
  */
 function create_default_system(int $userId, string $name, array $details = []): int
 {
     $pdo = db();
-    $stmt = $pdo->prepare('INSERT INTO systems
-        (user_id, name, street_number, street_name, unit, city, state, zip, country,
-         owner_first_name, owner_middle_name, owner_last_name, owner_phone1, owner_phone2, owner_email)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->execute([
-        $userId, $name,
-        $details['street_number'] ?? '', $details['street_name'] ?? '', $details['unit'] ?? '',
-        $details['city'] ?? '', $details['state'] ?? '', $details['zip'] ?? '', $details['country'] ?? '',
-        $details['owner_first_name'] ?? '', $details['owner_middle_name'] ?? '', $details['owner_last_name'] ?? '',
-        $details['owner_phone1'] ?? '', $details['owner_phone2'] ?? '', $details['owner_email'] ?? '',
-    ]);
+    $realEstateId = resolve_real_estate_id($userId, $details, $name);
+
+    $stmt = $pdo->prepare('INSERT INTO systems (user_id, name, real_estate_id) VALUES (?, ?, ?)');
+    $stmt->execute([$userId, $name, $realEstateId]);
     $systemId = (int) $pdo->lastInsertId();
 
     $firstId = function (string $table): int {
@@ -542,38 +573,28 @@ function create_default_system(int $userId, string $name, array $details = []): 
 }
 
 /**
- * Updates a System's name/address/owner fields (everything except its
- * engineering inputs, which live in the `inputs` table and are edited on
- * system_edit.php). Only the current owner's systems can be touched.
+ * Updates a System's name and Real Estate assignment (everything except
+ * its engineering inputs, which live in the `inputs` table and are edited
+ * on system_edit.php). Only the current owner's systems can be touched.
+ *
+ * Real Estate assignment: pass an existing 'real_estate_id' to (re)assign
+ * this System to a property that already exists - this is the only way to
+ * change an already-assigned property's own address/contact fields once a
+ * System exists; do that on real_estate.php directly, not here. If no
+ * valid real_estate_id is given, any address/contact_id fields present in
+ * $details provision a brand-new Real Estate and assign the System to it
+ * (leaving whatever it was previously assigned to untouched and still
+ * usable by other Systems).
  */
 function update_system_details(int $systemId, int $userId, array $details): bool
 {
     if (!get_owned_system($systemId, $userId)) {
         return false;
     }
-    $stmt = db()->prepare('UPDATE systems SET
-        name = :name, street_number = :street_number, street_name = :street_name, unit = :unit,
-        city = :city, state = :state, zip = :zip, country = :country,
-        owner_first_name = :owner_first_name, owner_middle_name = :owner_middle_name, owner_last_name = :owner_last_name,
-        owner_phone1 = :owner_phone1, owner_phone2 = :owner_phone2, owner_email = :owner_email,
-        updated_at = CURRENT_TIMESTAMP
-        WHERE id = :id');
-    $stmt->execute([
-        'id' => $systemId,
-        'name' => $details['name'],
-        'street_number' => $details['street_number'] ?? '',
-        'street_name' => $details['street_name'] ?? '',
-        'unit' => $details['unit'] ?? '',
-        'city' => $details['city'] ?? '',
-        'state' => $details['state'] ?? '',
-        'zip' => $details['zip'] ?? '',
-        'country' => $details['country'] ?? '',
-        'owner_first_name' => $details['owner_first_name'] ?? '',
-        'owner_middle_name' => $details['owner_middle_name'] ?? '',
-        'owner_last_name' => $details['owner_last_name'] ?? '',
-        'owner_phone1' => $details['owner_phone1'] ?? '',
-        'owner_phone2' => $details['owner_phone2'] ?? '',
-        'owner_email' => $details['owner_email'] ?? '',
-    ]);
+    $realEstateId = resolve_real_estate_id($userId, $details, $details['name']);
+
+    $stmt = db()->prepare('UPDATE systems SET name = :name, real_estate_id = :real_estate_id,
+        updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+    $stmt->execute(['id' => $systemId, 'name' => $details['name'], 'real_estate_id' => $realEstateId]);
     return true;
 }

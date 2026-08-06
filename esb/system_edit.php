@@ -311,9 +311,9 @@ require __DIR__ . '/includes/layout_top.php';
     <p class="text-sm text-slate-400"><?= e($system['name']) ?></p>
     <?php endif; ?>
   </div>
-  <button type="button" onclick="window.location='<?= e(url('systems.php')) ?>'"
+  <button type="button" onclick="window.location='<?= e(url('real_estate.php?real_estate=' . $system['real_estate_id'])) ?>'"
           class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
-    Edit name / address / owner &rarr;
+    Edit address / contact &rarr;
   </button>
 </div>
 

@@ -3,8 +3,7 @@ require_once __DIR__ . '/includes/bootstrap.php';
 
 $user = require_login();
 
-$detailFields = ['street_number', 'street_name', 'unit', 'city', 'state', 'zip', 'country',
-    'owner_first_name', 'owner_middle_name', 'owner_last_name', 'owner_phone1', 'owner_phone2', 'owner_email'];
+$detailFields = ['real_estate_id', 'street_number', 'street_name', 'unit', 'city', 'state', 'zip', 'country', 'contact_id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
@@ -59,6 +58,16 @@ $microgrids = list_user_microgrids($user['id']);
 $filter = $_GET['microgrid'] ?? 'all';
 
 $allSystems = list_user_systems($user['id']);
+$userContacts = list_user_contacts($user['id']);
+$contactsById = [];
+foreach ($userContacts as $c) {
+    $contactsById[(int) $c['id']] = $c;
+}
+$userRealEstate = list_user_real_estate($user['id']);
+$realEstateById = [];
+foreach ($userRealEstate as $re) {
+    $realEstateById[(int) $re['id']] = $re;
+}
 
 // Build a system_id => [microgrid names] map in one pass, so each card
 // can show its badges without a query per card.
@@ -115,8 +124,11 @@ require __DIR__ . '/includes/layout_top.php';
   <?php foreach ($systems as $s):
       $calc = get_calculations($s['id']);
       $systemMicrogrids = $membershipMap[$s['id']];
-      $addressLine = system_address_line($s);
-      $ownerName = system_owner_name($s);
+      $assignedRealEstate = $realEstateById[(int) $s['real_estate_id']] ?? null;
+      $addressLine = $assignedRealEstate ? real_estate_address_line($assignedRealEstate) : '';
+      $assignedContact = ($assignedRealEstate && !empty($assignedRealEstate['contact_id']))
+          ? ($contactsById[(int) $assignedRealEstate['contact_id']] ?? null) : null;
+      $contactName = $assignedContact ? contact_display_label($assignedContact) : '';
       $detailsJson = htmlspecialchars(json_encode($s), ENT_QUOTES);
   ?>
   <div class="curve border border-slate-200 bg-white p-5 shadow-sm">
@@ -126,8 +138,8 @@ require __DIR__ . '/includes/layout_top.php';
         <?php if ($addressLine !== ''): ?>
         <p class="truncate text-sm text-slate-400"><?= e($s['name']) ?></p>
         <?php endif; ?>
-        <?php if ($ownerName !== ''): ?>
-        <p class="mt-0.5 truncate text-xs text-slate-400">Owner: <?= e($ownerName) ?></p>
+        <?php if ($contactName !== ''): ?>
+        <p class="mt-0.5 truncate text-xs text-slate-400">Contact: <?= e($contactName) ?></p>
         <?php endif; ?>
       </div>
       <div class="flex shrink-0 items-center gap-2">
@@ -137,7 +149,7 @@ require __DIR__ . '/includes/layout_top.php';
           Storage-only
         </span>
         <?php endif; ?>
-        <button type="button" onclick='openSystemModal(<?= $detailsJson ?>)' class="text-slate-400 hover:text-blue-600" aria-label="Edit system details" title="Edit name/address/owner">
+        <button type="button" onclick='openSystemModal(<?= $detailsJson ?>)' class="text-slate-400 hover:text-blue-600" aria-label="Edit system details" title="Edit name/address/contact">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" />
           </svg>
@@ -208,27 +220,47 @@ require __DIR__ . '/includes/layout_top.php';
       <label class="mb-1 block text-sm font-medium text-slate-700" for="sm-name">System name</label>
       <input type="text" id="sm-name" name="name" required placeholder="e.g. Main Battery Hub"
              class="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
-      <p class="mb-4 -mt-3 text-xs text-slate-400">Used to tell apart multiple systems at the same address.</p>
+      <p class="mb-4 -mt-3 text-xs text-slate-400">Used to tell apart multiple systems at the same property.</p>
 
-      <h4 class="mb-2 text-sm font-semibold text-slate-700">Address</h4>
-      <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <input type="text" name="street_number" id="sm-street_number" placeholder="Number" class="field col-span-1">
-        <input type="text" name="street_name" id="sm-street_name" placeholder="Street" class="field col-span-3 sm:col-span-2">
-        <input type="text" name="unit" id="sm-unit" placeholder="Unit" class="field col-span-1">
-        <input type="text" name="city" id="sm-city" placeholder="City" class="field col-span-2">
-        <input type="text" name="state" id="sm-state" placeholder="State/Province" class="field col-span-1">
-        <input type="text" name="zip" id="sm-zip" placeholder="ZIP/Postal" class="field col-span-1">
-        <input type="text" name="country" id="sm-country" placeholder="Country" class="field col-span-2">
+      <div class="mb-2 flex items-center justify-between">
+        <label class="block text-sm font-medium text-slate-700" for="sm-real_estate_id">Real Estate (property)</label>
+        <a id="sm-real-estate-edit-link" href="<?= e(url('real_estate.php')) ?>" class="hidden text-xs text-blue-600 hover:underline" target="_blank">Edit this property &rarr;</a>
       </div>
+      <select name="real_estate_id" id="sm-real_estate_id" class="field mb-1 w-full" onchange="onRealEstateSelectChange()">
+        <option value="">&mdash; Create new property (fill in address below) &mdash;</option>
+        <?php foreach ($userRealEstate as $re): ?>
+        <option value="<?= (int) $re['id'] ?>"><?= e(real_estate_display_label($re)) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <p class="mb-4 text-xs text-slate-400">
+        A Real Estate is the fixed property - address and contact stay with it even if you reassign which System is
+        built there. Pick an existing one, or leave this on "Create new" and fill in the address below.
+      </p>
 
-      <h4 class="mb-2 text-sm font-semibold text-slate-700">Owner</h4>
-      <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <input type="text" name="owner_first_name" id="sm-owner_first_name" placeholder="First name" class="field">
-        <input type="text" name="owner_middle_name" id="sm-owner_middle_name" placeholder="Middle name" class="field">
-        <input type="text" name="owner_last_name" id="sm-owner_last_name" placeholder="Last name" class="field">
-        <input type="text" name="owner_phone1" id="sm-owner_phone1" placeholder="Phone 1" class="field">
-        <input type="text" name="owner_phone2" id="sm-owner_phone2" placeholder="Phone 2" class="field">
-        <input type="email" name="owner_email" id="sm-owner_email" placeholder="Email" class="field">
+      <div id="sm-new-property-fields">
+        <h4 class="mb-2 text-sm font-semibold text-slate-700">Address</h4>
+        <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <input type="text" name="street_number" id="sm-street_number" placeholder="Number" class="field col-span-1">
+          <input type="text" name="street_name" id="sm-street_name" placeholder="Street" class="field col-span-3 sm:col-span-2">
+          <input type="text" name="unit" id="sm-unit" placeholder="Unit" class="field col-span-1">
+          <input type="text" name="city" id="sm-city" placeholder="City" class="field col-span-2">
+          <input type="text" name="state" id="sm-state" placeholder="State/Province" class="field col-span-1">
+          <input type="text" name="zip" id="sm-zip" placeholder="ZIP/Postal" class="field col-span-1">
+          <input type="text" name="country" id="sm-country" placeholder="Country" class="field col-span-2">
+        </div>
+
+        <div class="mb-5">
+          <div class="mb-2 flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-slate-700">Contact</h4>
+            <a href="<?= e(url('contacts.php')) ?>" class="text-xs text-blue-600 hover:underline" target="_blank">+ New contact</a>
+          </div>
+          <select name="contact_id" id="sm-contact_id" class="field w-full">
+            <option value="">&mdash; No contact assigned &mdash;</option>
+            <?php foreach ($userContacts as $c): ?>
+            <option value="<?= (int) $c['id'] ?>"><?= e(contact_display_label($c)) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
       </div>
 
       <div class="flex gap-2">
@@ -241,8 +273,27 @@ require __DIR__ . '/includes/layout_top.php';
 </div>
 
 <script>
-  const systemModalFields = ['name', 'street_number', 'street_name', 'unit', 'city', 'state', 'zip', 'country',
-    'owner_first_name', 'owner_middle_name', 'owner_last_name', 'owner_phone1', 'owner_phone2', 'owner_email'];
+  const systemModalFields = ['name', 'real_estate_id'];
+  // Real Estate id -> its edit-page URL, so the "Edit this property" link can update when the selection changes.
+  const realEstateEditUrls = {
+    <?php foreach ($userRealEstate as $re): ?>
+    <?= (int) $re['id'] ?>: <?= json_encode(url('real_estate.php?real_estate=' . $re['id'])) ?>,
+    <?php endforeach; ?>
+  };
+
+  function onRealEstateSelectChange() {
+    const selected = document.getElementById('sm-real_estate_id').value;
+    const newPropertyFields = document.getElementById('sm-new-property-fields');
+    const editLink = document.getElementById('sm-real-estate-edit-link');
+    if (selected === '') {
+      newPropertyFields.classList.remove('hidden');
+      editLink.classList.add('hidden');
+    } else {
+      newPropertyFields.classList.add('hidden');
+      editLink.classList.remove('hidden');
+      editLink.href = realEstateEditUrls[selected] || '<?= e(url('real_estate.php')) ?>';
+    }
+  }
 
   function openSystemModal(system) {
     const modal = document.getElementById('system-modal');
@@ -254,6 +305,12 @@ require __DIR__ . '/includes/layout_top.php';
     systemModalFields.forEach(f => {
       document.getElementById('sm-' + f).value = isEdit ? (system[f] || '') : '';
     });
+    // A brand-new System always starts as "create new property"; an existing
+    // System keeps pointing at whatever property it's already assigned to.
+    ['street_number', 'street_name', 'unit', 'city', 'state', 'zip', 'country', 'contact_id'].forEach(f => {
+      document.getElementById('sm-' + f).value = '';
+    });
+    onRealEstateSelectChange();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }

@@ -13,13 +13,14 @@ $currentScript = basename($_SERVER['SCRIPT_NAME']);
 $navItems = [
     ['href' => 'dashboard.php', 'label' => 'Dashboard', 'icon' => 'grid'],
     ['href' => 'systems.php',   'label' => 'Systems',   'icon' => 'folder'],
+    ['href' => 'real_estate.php', 'label' => 'Real Estate', 'icon' => 'home'],
     ['href' => 'microgrids.php', 'label' => 'Microgrids', 'icon' => 'network'],
     ['href' => 'projects.php', 'label' => 'Projects', 'icon' => 'clipboard'],
+    ['href' => 'contacts.php', 'label' => 'Contacts', 'icon' => 'users'],
     ['href' => 'presets.php',   'label' => 'Presets',   'icon' => 'database'],
     ['href' => 'instructions.php', 'label' => 'Instructions', 'icon' => 'book'],
 ];
 if (is_commercial_account($user)) {
-    $navItems[] = ['href' => 'customers.php', 'label' => 'Customers', 'icon' => 'users'];
     $navItems[] = ['href' => 'payment_settings.php', 'label' => 'Payments', 'icon' => 'card'];
 }
 $navItems[] = ['href' => 'account_settings.php', 'label' => 'Account Settings', 'icon' => 'settings'];
@@ -34,6 +35,7 @@ $icons = [
     'clipboard' => '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m-7 4h8a2 2 0 0 0 2-2V7.914a2 2 0 0 0-.586-1.414l-3.914-3.914A2 2 0 0 0 12.086 2H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M9 2v3a1 1 0 0 0 1 1h3" />',
     'users' => '<path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />',
     'card' => '<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5h-15A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Z" />',
+    'home' => '<path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />',
 ];
 ?><!DOCTYPE html>
 <html lang="en" class="h-full bg-slate-50">

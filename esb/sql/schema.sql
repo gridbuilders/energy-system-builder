@@ -20,37 +20,92 @@ CREATE TABLE IF NOT EXISTS users (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- -------------------------------------------------------------------------
+-- Contacts: independent person identities (owners, decision-makers,
+-- tenants). Not owned by any single Real Estate/System - a Contact is
+-- assigned to a Real Estate via real_estate.contact_id below. Available to
+-- every account tier; see contacts.php.
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS contacts (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT UNSIGNED NOT NULL,
+    first_name    VARCHAR(100) NOT NULL DEFAULT '',
+    middle_name   VARCHAR(100) NOT NULL DEFAULT '',
+    last_name     VARCHAR(100) NOT NULL DEFAULT '',
+    phone1        VARCHAR(30)  NOT NULL DEFAULT '',
+    phone2        VARCHAR(30)  NOT NULL DEFAULT '',
+    email         VARCHAR(190) NOT NULL DEFAULT '',
+    notes         TEXT NULL,
+    created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- -------------------------------------------------------------------------
+-- Real Estate: the fixed physical property (the "noun" that can't move).
+-- Contacts and Systems may change over time, but the Real Estate stays
+-- put. One Real Estate can host more than one System (e.g. rooftop panels
+-- + a separately-sited battery hub). See real_estate.php.
+--
+-- PSH/location_id is NOT here yet - it's still on `inputs` per System.
+-- See the note in migration 010 for why that's a deliberately separate,
+-- later step (Real Estate Parts).
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS real_estate (
+    id                 INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id            INT UNSIGNED NOT NULL,
+    name               VARCHAR(150) NOT NULL DEFAULT '',   -- optional label; address is used for display if blank
+    street_number      VARCHAR(20)  NOT NULL DEFAULT '',
+    street_name        VARCHAR(150) NOT NULL DEFAULT '',
+    unit               VARCHAR(50)  NOT NULL DEFAULT '',
+    city               VARCHAR(100) NOT NULL DEFAULT '',
+    state              VARCHAR(100) NOT NULL DEFAULT '',
+    zip                VARCHAR(20)  NOT NULL DEFAULT '',
+    country            VARCHAR(100) NOT NULL DEFAULT '',
+    contact_id         INT UNSIGNED NULL,
+    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- -------------------------------------------------------------------------
+-- Real Estate Parts: named sub-areas of a property (roof face, carport,
+-- ground mount), each with its own maximum area and an efficiency
+-- percentage relative to full south-facing performance (e.g. a west-facing
+-- roof section might only be 50% as productive). See real_estate.php.
+--
+-- Not yet wired into panel-group assignment or the sizing engine - see the
+-- scope note in migration 011.
+-- -------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS real_estate_parts (
+    id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    real_estate_id      INT UNSIGNED NOT NULL,
+    name                VARCHAR(100) NOT NULL,
+    max_area_sqft       DECIMAL(10,2) NOT NULL DEFAULT 0,
+    efficiency_percent  DECIMAL(5,2)  NOT NULL DEFAULT 100.00,
+    notes               TEXT NULL,
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (real_estate_id) REFERENCES real_estate(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- -------------------------------------------------------------------------
 -- Systems: permanent/semi-permanent infrastructure. Each user can build
--- multiple system designs (solar/battery/wind). A System may later have
+-- multiple system designs (solar/battery/wind), each assigned to a Real
+-- Estate (its physical location - see above). A System may later have
 -- many Projects (units of work) performed on it - see the `projects` table
 -- further down, which is a completely separate concept from this one.
 -- -------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS systems (
     id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id         INT UNSIGNED NOT NULL,
-    name            VARCHAR(150) NOT NULL,     -- free-text description; differentiates systems at the same address
-
-    -- Address (used to build the concatenated display label shown in
-    -- dropdowns and as each System card's bold header)
-    street_number     VARCHAR(20)  NOT NULL DEFAULT '',
-    street_name       VARCHAR(150) NOT NULL DEFAULT '',
-    unit              VARCHAR(50)  NOT NULL DEFAULT '',
-    city              VARCHAR(100) NOT NULL DEFAULT '',
-    state             VARCHAR(100) NOT NULL DEFAULT '',
-    zip               VARCHAR(20)  NOT NULL DEFAULT '',
-    country           VARCHAR(100) NOT NULL DEFAULT '',
-
-    -- Owner details (also the basis for the CRM registry - see customers.php)
-    owner_first_name  VARCHAR(100) NOT NULL DEFAULT '',
-    owner_middle_name VARCHAR(100) NOT NULL DEFAULT '',
-    owner_last_name   VARCHAR(100) NOT NULL DEFAULT '',
-    owner_phone1      VARCHAR(30)  NOT NULL DEFAULT '',
-    owner_phone2      VARCHAR(30)  NOT NULL DEFAULT '',
-    owner_email       VARCHAR(190) NOT NULL DEFAULT '',
+    name            VARCHAR(150) NOT NULL,     -- free-text description; differentiates systems at the same Real Estate
+    real_estate_id  INT UNSIGNED NOT NULL,
 
     created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (real_estate_id) REFERENCES real_estate(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- -------------------------------------------------------------------------

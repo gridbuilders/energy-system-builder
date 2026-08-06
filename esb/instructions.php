@@ -111,12 +111,22 @@ require __DIR__ . '/includes/layout_top.php';
   </section>
 
   <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="mb-3 text-lg font-semibold text-slate-900">Systems vs. Projects</h2>
+    <h2 class="mb-3 text-lg font-semibold text-slate-900">Real Estate, Systems, and Projects</h2>
     <p class="text-sm leading-relaxed text-slate-600">
-      A <strong>System</strong> is the infrastructure itself - a permanent (or semi-permanent) solar/battery/wind
-      design at a specific address, with its own name, owner, and engineering inputs. A <strong>Project</strong> is
-      a unit of <em>work</em> performed on a System over time - an install, an expansion, a maintenance visit - with
-      its own dates, manager, status, actions, and materials. One System can have many Projects across its life.
+      <strong>Real Estate</strong> is the fixed physical property - its address and assigned Contact live here, and
+      stay here even if the System built on it changes. A <strong>System</strong> is the infrastructure itself - a
+      permanent (or semi-permanent) solar/battery/wind design assigned to a Real Estate, with its own name and
+      engineering inputs. More than one System can share the same Real Estate (e.g. rooftop panels plus a
+      separately-sited battery hub). A <strong>Project</strong> is a unit of <em>work</em> performed on a System over
+      time - an install, an expansion, a maintenance visit - with its own dates, manager, status, actions, and
+      materials. One System can have many Projects across its life.
+    </p>
+    <p class="mt-3 text-sm leading-relaxed text-slate-600">
+      Creating a System from the Systems page auto-creates a matching Real Estate from the address you type in,
+      unless you pick an existing property from the dropdown instead. Manage properties directly - rename them,
+      edit their address, reassign their Contact - on the
+      <a href="<?= e(url('real_estate.php')) ?>" class="text-blue-600 hover:underline">Real Estate</a> page. A Real
+      Estate can't be deleted while a System is still assigned to it.
     </p>
   </section>
 
@@ -132,19 +142,26 @@ require __DIR__ . '/includes/layout_top.php';
   </section>
 
   <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="mb-3 text-lg font-semibold text-slate-900">Commercial tier: Payments &amp; Customers</h2>
+    <h2 class="mb-3 text-lg font-semibold text-slate-900">Contacts</h2>
+    <p class="text-sm leading-relaxed text-slate-600">
+      The <a href="<?= e(url('contacts.php')) ?>" class="text-blue-600 hover:underline">Contacts</a> page is a
+      searchable registry of people you work with - owners, decision-makers, tenants. A Contact is its own
+      independent record (available to every account tier) and can be assigned to one or more Systems from a
+      System's edit panel on the Systems page. Deleting a Contact doesn't delete the Systems it was assigned to -
+      they simply become unassigned.
+    </p>
+  </section>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="mb-3 text-lg font-semibold text-slate-900">Commercial tier: Payments</h2>
     <p class="text-sm leading-relaxed text-slate-600">
       <?= e(APP_NAME) ?> has two account tiers, set on
       <a href="<?= e(url('account_settings.php')) ?>" class="text-blue-600 hover:underline">Account Settings</a>.
-      <strong>Standard</strong> is the free/community version. <strong>Commercial</strong> additionally unlocks:
+      <strong>Standard</strong> is the free/community version. <strong>Commercial</strong> additionally unlocks
+      <strong>Payments</strong> - connect a PayPal vendor account (Client ID/Secret/Mode) on the Payments page,
+      track each project's payment method/status/amounts, and take a customer-facing, tablet-handoff payment on the
+      project's payment screen. Every PayPal request/response is logged for auditing.
     </p>
-    <ul class="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-600">
-      <li><strong>Payments</strong> - connect a PayPal vendor account (Client ID/Secret/Mode) on the Payments page,
-        track each project's payment method/status/amounts, and take a customer-facing, tablet-handoff payment on the
-        project's payment screen. Every PayPal request/response is logged for auditing.</li>
-      <li><strong>Customers (CRM)</strong> - a searchable registry built from every System's owner details, grouped
-        by owner so you can see every System (and every project on it) tied to one customer.</li>
-    </ul>
     <p class="mt-3 text-sm leading-relaxed text-slate-600">
       Commercial-only pages are hidden from the navigation for standard accounts, and reject direct access too - the
       gating isn't just cosmetic.
