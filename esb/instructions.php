@@ -126,7 +126,17 @@ require __DIR__ . '/includes/layout_top.php';
       unless you pick an existing property from the dropdown instead. Manage properties directly - rename them,
       edit their address, reassign their Contact - on the
       <a href="<?= e(url('real_estate.php')) ?>" class="text-blue-600 hover:underline">Real Estate</a> page. A Real
-      Estate can't be deleted while a System is still assigned to it.
+      Estate can't be deleted while a System is still assigned to it. Each Real Estate can also be split into
+      <strong>Parts</strong> (roof faces, carports) with their own max area and an efficiency % relative to full
+      south-facing performance - the sizing engine fills higher-efficiency Parts first and flags in red if there
+      isn't enough combined area to fit the array.
+    </p>
+    <p class="mt-3 text-sm leading-relaxed text-slate-600">
+      For microgrid members, a Real Estate also carries a <strong>Grid Role</strong> (consumer/producer/both), a
+      usage/production share (% of the microgrid's total), and a usage priority (1-4). Per-System, <strong>Grid
+      Participation</strong> settings on the System's edit page control who owns the hardware and who gets first use
+      of that System's production - edit those on the System itself since one property can host Systems with
+      different ownership or dispatch.
     </p>
   </section>
 

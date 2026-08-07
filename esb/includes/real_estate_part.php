@@ -27,6 +27,17 @@ function list_real_estate_parts(int $realEstateId, int $userId): array
     if (!get_owned_real_estate($realEstateId, $userId)) {
         return [];
     }
+    return list_real_estate_parts_unchecked($realEstateId);
+}
+
+/**
+ * Same as list_real_estate_parts() but skips the ownership check - only for
+ * internal use by the sizing engine (recalculate_system()), which already
+ * received $systemId from a caller that validated ownership itself. Never
+ * call this directly from a page/controller with a user-supplied id.
+ */
+function list_real_estate_parts_unchecked(int $realEstateId): array
+{
     $stmt = db()->prepare('SELECT * FROM real_estate_parts WHERE real_estate_id = ? ORDER BY id');
     $stmt->execute([$realEstateId]);
     return $stmt->fetchAll();

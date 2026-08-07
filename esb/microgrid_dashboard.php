@@ -205,6 +205,8 @@ require __DIR__ . '/includes/layout_top.php';
   <thead>
     <tr class="text-left text-xs font-medium text-slate-500">
       <th class="py-2 pr-4">System</th>
+      <th class="py-2 pr-4">Owner</th>
+      <th class="py-2 pr-4">First Use</th>
       <th class="py-2 pr-4 text-right">Panels</th>
       <th class="py-2 pr-4 text-right">Array (W)</th>
       <th class="py-2 pr-4 text-right">Batteries</th>
@@ -217,6 +219,8 @@ require __DIR__ . '/includes/layout_top.php';
     <?php foreach ($memberSummaries as $ms): $p = $ms['system']; $d = $ms['data']; ?>
     <tr>
       <td class="py-2 pr-4 font-medium text-slate-900"><?= e(system_display_label($p)) ?></td>
+      <td class="py-2 pr-4 text-slate-500"><?= $p['owner_type'] === 'grid' ? 'Grid' : 'Real Estate' ?></td>
+      <td class="py-2 pr-4 text-slate-500"><?= $p['producer_rights'] === 'grid' ? 'Grid' : 'Real Estate' ?></td>
       <?php if ($d): $c = $d['calc']; ?>
       <td class="py-2 pr-4 text-right"><?= (int) $c['panel_count'] ?></td>
       <td class="py-2 pr-4 text-right"><?= number_format((float) $c['array_w_actual']) ?></td>

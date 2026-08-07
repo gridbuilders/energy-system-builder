@@ -70,15 +70,46 @@ function get_real_estate_systems(int $realEstateId, int $userId): array
     return $stmt->fetchAll();
 }
 
+/**
+ * Binds the "Mutually Exclusive Roles" fields (is_consumer/is_producer,
+ * usage/production share, usage_priority) the same way for both create and
+ * update, so a caller (like resolve_real_estate_id()'s auto-provisioning
+ * path in system.php) that doesn't pass any of these just gets sensible
+ * defaults - a fresh property defaults to "produces and consumes its own
+ * power" with no share/priority set until it's actually put on a
+ * microgrid.
+ */
+function real_estate_role_bindings(array $details): array
+{
+    $clamp1to4 = function ($v) {
+        if ($v === null || $v === '') {
+            return null;
+        }
+        return max(1, min(4, (int) $v));
+    };
+    return [
+        'is_consumer' => !empty($details['is_consumer']) ? 1 : 0,
+        'is_producer' => !empty($details['is_producer']) ? 1 : 0,
+        'usage_share_percent' => ($details['usage_share_percent'] ?? '') !== '' ? (float) $details['usage_share_percent'] : null,
+        'production_share_percent' => ($details['production_share_percent'] ?? '') !== '' ? (float) $details['production_share_percent'] : null,
+        'usage_priority' => $clamp1to4($details['usage_priority'] ?? null),
+    ];
+}
+
 function create_real_estate(int $userId, array $details): int
 {
     $contactId = !empty($details['contact_id']) ? (int) $details['contact_id'] : null;
     if ($contactId !== null && !get_owned_contact($contactId, $userId)) {
         $contactId = null;
     }
+    // Defaults match the DB column defaults (consumer + producer both on)
+    // for callers - like the auto-provisioning path in system.php - that
+    // don't pass role fields at all.
+    $roles = real_estate_role_bindings($details + ['is_consumer' => true, 'is_producer' => true]);
     $stmt = db()->prepare('INSERT INTO real_estate
-        (user_id, name, street_number, street_name, unit, city, state, zip, country, contact_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        (user_id, name, street_number, street_name, unit, city, state, zip, country, contact_id,
+         is_consumer, is_producer, usage_share_percent, production_share_percent, usage_priority)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmt->execute([
         $userId,
         $details['name'] ?? '',
@@ -90,6 +121,11 @@ function create_real_estate(int $userId, array $details): int
         $details['zip'] ?? '',
         $details['country'] ?? '',
         $contactId,
+        $roles['is_consumer'],
+        $roles['is_producer'],
+        $roles['usage_share_percent'],
+        $roles['production_share_percent'],
+        $roles['usage_priority'],
     ]);
     return (int) db()->lastInsertId();
 }
@@ -103,9 +139,13 @@ function update_real_estate(int $realEstateId, int $userId, array $details): boo
     if ($contactId !== null && !get_owned_contact($contactId, $userId)) {
         $contactId = null;
     }
+    $roles = real_estate_role_bindings($details);
     $stmt = db()->prepare('UPDATE real_estate SET
         name = :name, street_number = :street_number, street_name = :street_name, unit = :unit,
         city = :city, state = :state, zip = :zip, country = :country, contact_id = :contact_id,
+        is_consumer = :is_consumer, is_producer = :is_producer,
+        usage_share_percent = :usage_share_percent, production_share_percent = :production_share_percent,
+        usage_priority = :usage_priority,
         updated_at = CURRENT_TIMESTAMP
         WHERE id = :id');
     $stmt->execute([
@@ -119,6 +159,11 @@ function update_real_estate(int $realEstateId, int $userId, array $details): boo
         'zip' => $details['zip'] ?? '',
         'country' => $details['country'] ?? '',
         'contact_id' => $contactId,
+        'is_consumer' => $roles['is_consumer'],
+        'is_producer' => $roles['is_producer'],
+        'usage_share_percent' => $roles['usage_share_percent'],
+        'production_share_percent' => $roles['production_share_percent'],
+        'usage_priority' => $roles['usage_priority'],
     ]);
     return true;
 }

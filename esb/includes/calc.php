@@ -12,14 +12,75 @@
  */
 
 /**
+ * Distributes the nameplate array watts required across a set of Real
+ * Estate Parts, filling higher-efficiency parts first. A panel placed in a
+ * part with efficiency_percent < 100 (e.g. a west-facing roof) only
+ * contributes that fraction of its nameplate watts toward the target, so a
+ * lower-efficiency part needs proportionally more panels - and more area -
+ * to cover the same slice of demand. Any demand that still isn't covered
+ * once every part's area is exhausted comes back as shortfall_w /
+ * shortfall_panels, for the UI to flag in red.
+ *
+ * @param float $arrayWNeeded  Nameplate-equivalent watts required at 100% efficiency
+ * @param float $panelWatts    Nameplate watts per panel
+ * @param float $panelAreaSqft Physical footprint per panel
+ * @param array $parts         Real Estate Parts, each with 'efficiency_percent' and 'max_area_sqft'
+ */
+function plan_panel_layout(float $arrayWNeeded, float $panelWatts, float $panelAreaSqft, array $parts): array
+{
+    usort($parts, fn($a, $b) => ((float) $b['efficiency_percent']) <=> ((float) $a['efficiency_percent']));
+
+    $rows = [];
+    $totalPanels = 0;
+    $totalEffectiveW = 0.0;
+    $remainingW = $arrayWNeeded;
+
+    foreach ($parts as $part) {
+        $efficiency = max(0.0, (float) $part['efficiency_percent']) / 100.0;
+        $effectiveWattsPerPanel = $panelWatts * $efficiency;
+        $maxPanelsByArea = $panelAreaSqft > 0 ? (int) floor(((float) $part['max_area_sqft']) / $panelAreaSqft) : 0;
+
+        $panelsNeededHere = ($remainingW > 0 && $effectiveWattsPerPanel > 0)
+            ? (int) ceil($remainingW / $effectiveWattsPerPanel) : 0;
+        $panelsPlaced = max(0, min($maxPanelsByArea, $panelsNeededHere));
+        $effectiveW = $panelsPlaced * $effectiveWattsPerPanel;
+
+        $rows[] = [
+            'part_id' => (int) $part['id'],
+            'part_name' => $part['name'],
+            'efficiency_percent' => (float) $part['efficiency_percent'],
+            'max_area_sqft' => (float) $part['max_area_sqft'],
+            'panels' => $panelsPlaced,
+            'area_used_sqft' => $panelsPlaced * $panelAreaSqft,
+            'effective_w' => $effectiveW,
+        ];
+        $totalPanels += $panelsPlaced;
+        $totalEffectiveW += $effectiveW;
+        $remainingW -= $effectiveW;
+    }
+
+    $shortfallW = max(0.0, $remainingW);
+    return [
+        'rows' => $rows,
+        'total_panels' => $totalPanels,
+        'total_effective_w' => $totalEffectiveW,
+        'shortfall_w' => $shortfallW,
+        'shortfall_panels' => $panelWatts > 0 ? (int) ceil($shortfallW / $panelWatts) : 0,
+    ];
+}
+
+/**
  * @param array $inputs   Row from the `inputs` table (associative array)
  * @param array $panel    Row from `panel_db` for the selected panel
  * @param array $mppt     Row from `mppt_db` for the selected controller
  * @param array $battery  Row from `battery_db` for the selected battery
  * @param array $location Row from `location_db` for the selected location
+ * @param array $parts    Real Estate Parts for the System's property, or []
+ *                         to size a single undifferentiated 100%-efficiency
+ *                         array (unchanged pre-Real-Estate-Parts behavior).
  * @return array Flat associative array matching the `calculations` table columns
  */
-function calculate_system(array $inputs, array $panel, array $mppt, array $battery, array $location): array
+function calculate_system(array $inputs, array $panel, array $mppt, array $battery, array $location, array $parts = []): array
 {
     $systemVoltage = (float) $inputs['system_voltage'];
     $annualKwh      = (float) $inputs['annual_kwh'];
@@ -62,7 +123,14 @@ function calculate_system(array $inputs, array $panel, array $mppt, array $batte
     // behaving exactly as before.
     $solarTargetFraction = (isset($inputs['solar_target_percent']) ? (float) $inputs['solar_target_percent'] : 100.0) / 100.0;
     $arrayWNeeded = $psh > 0 ? ($dailyKwhAdjusted * 1000.0 * $solarTargetFraction) / $psh : 0.0;
-    $panelCount = $panelWatts > 0 ? (int) ceil($arrayWNeeded / $panelWatts) : 0;
+
+    $panelLayout = null;
+    if (!empty($parts) && $panelWatts > 0) {
+        $panelLayout = plan_panel_layout($arrayWNeeded, $panelWatts, $panelAreaSqft, $parts);
+        $panelCount = $panelLayout['total_panels'];
+    } else {
+        $panelCount = $panelWatts > 0 ? (int) ceil($arrayWNeeded / $panelWatts) : 0;
+    }
     $arrayWActual = $panelCount * $panelWatts;
     $arrayAreaSqft = $panelCount * $panelAreaSqft;
     $arrayAreaSqm = $arrayAreaSqft * 0.092903;
@@ -114,6 +182,7 @@ function calculate_system(array $inputs, array $panel, array $mppt, array $batte
         'array_w_actual' => $arrayWActual,
         'array_area_sqft' => $arrayAreaSqft,
         'array_area_sqm' => $arrayAreaSqm,
+        'panel_layout_json' => $panelLayout !== null ? json_encode($panelLayout) : null,
 
         'bank_ah_needed' => $bankAhNeeded,
         'batteries_series' => $batteriesSeries,

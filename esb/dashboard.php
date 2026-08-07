@@ -97,6 +97,45 @@ require __DIR__ . '/includes/layout_top.php';
   <?php endforeach; ?>
 </div>
 
+<?php $panelLayout = !empty($calc['panel_layout_json']) ? json_decode($calc['panel_layout_json'], true) : null; ?>
+<?php if ($panelLayout): ?>
+<div class="small">Panel Layout by Real Estate Part</div>
+<div class="mb-4 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+  <table class="w-full text-sm">
+    <thead class="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+      <tr>
+        <th class="px-4 py-2">Part</th>
+        <th class="px-4 py-2">Efficiency</th>
+        <th class="px-4 py-2">Panels</th>
+        <th class="px-4 py-2">Area Used</th>
+        <th class="px-4 py-2">Max Area</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      <?php foreach ($panelLayout['rows'] as $row): ?>
+      <tr>
+        <td class="px-4 py-2 font-medium text-slate-900"><?= e($row['part_name']) ?></td>
+        <td class="px-4 py-2 text-slate-600"><?= number_format($row['efficiency_percent'], 0) ?>%</td>
+        <td class="px-4 py-2 text-slate-600"><?= (int) $row['panels'] ?></td>
+        <td class="px-4 py-2 text-slate-600"><?= number_format($row['area_used_sqft'], 1) ?> sq ft</td>
+        <td class="px-4 py-2 text-slate-600"><?= number_format($row['max_area_sqft'], 1) ?> sq ft</td>
+      </tr>
+      <?php endforeach; ?>
+    </tbody>
+  </table>
+  <?php if ($panelLayout['shortfall_w'] > 0): ?>
+  <div class="border-t border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+    <strong>Not enough area.</strong> These Parts only fit enough panels for
+    <?= number_format($panelLayout['total_effective_w']) ?>W of the <?= number_format($calc['array_w_needed']) ?>W needed -
+    short by <?= number_format($panelLayout['shortfall_w']) ?>W (about <?= $panelLayout['shortfall_panels'] ?> more panels).
+    Add area to an existing Part or a new one on the
+    <a href="<?= e(url('real_estate.php')) ?>" class="underline">Real Estate</a> page.
+  </div>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
+
+
 
 <!-- Row 2: Inverter / MPPT -->
 <div class="small">Inverter / MPPT</div>

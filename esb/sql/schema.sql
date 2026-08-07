@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS real_estate (
     zip                VARCHAR(20)  NOT NULL DEFAULT '',
     country            VARCHAR(100) NOT NULL DEFAULT '',
     contact_id         INT UNSIGNED NULL,
+    -- Mutually Exclusive Roles: whether this property consumes and/or produces
+    -- within a microgrid. usage/production share and usage_priority are
+    -- meaningful only when this Real Estate has Systems on a microgrid.
+    is_consumer        BOOLEAN NOT NULL DEFAULT 1,
+    is_producer        BOOLEAN NOT NULL DEFAULT 1,
+    usage_share_percent      DECIMAL(6,2) NULL,
+    production_share_percent DECIMAL(6,2) NULL,
+    usage_priority            TINYINT UNSIGNED NULL,   -- 1 (highest) - 4 (lowest); NULL = not a consumer
     created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -101,6 +109,14 @@ CREATE TABLE IF NOT EXISTS systems (
     user_id         INT UNSIGNED NOT NULL,
     name            VARCHAR(150) NOT NULL,     -- free-text description; differentiates systems at the same Real Estate
     real_estate_id  INT UNSIGNED NOT NULL,
+
+    -- Per-System (not per-Real-Estate) since one property can host more
+    -- than one System with different dispatch/ownership. producer_rights
+    -- only matters once a System is on a microgrid ("For non-grid systems,
+    -- this option is not available") - it's still stored either way, just
+    -- not shown in the UI until relevant.
+    producer_rights ENUM('real_estate', 'grid') NOT NULL DEFAULT 'real_estate',
+    owner_type      ENUM('real_estate', 'grid') NOT NULL DEFAULT 'real_estate',
 
     created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -283,6 +299,7 @@ CREATE TABLE IF NOT EXISTS calculations (
     array_w_actual              DECIMAL(10,2),
     array_area_sqft              DECIMAL(10,2),
     array_area_sqm                DECIMAL(10,2),
+    panel_layout_json             TEXT NULL,
 
     bank_ah_needed                 DECIMAL(10,2),
     batteries_series                INT UNSIGNED,

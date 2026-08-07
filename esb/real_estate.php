@@ -18,6 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'zip' => trim($_POST['zip'] ?? ''),
             'country' => trim($_POST['country'] ?? ''),
             'contact_id' => trim($_POST['contact_id'] ?? ''),
+            'is_consumer' => isset($_POST['is_consumer']),
+            'is_producer' => isset($_POST['is_producer']),
+            'usage_share_percent' => trim($_POST['usage_share_percent'] ?? ''),
+            'production_share_percent' => trim($_POST['production_share_percent'] ?? ''),
+            'usage_priority' => trim($_POST['usage_priority'] ?? ''),
         ];
 
         if ($action === 'create') {
@@ -53,6 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'max_area_sqft' => (float) ($_POST['max_area_sqft'] ?? 0),
             'efficiency_percent' => (float) ($_POST['efficiency_percent'] ?? 100),
         ]) !== null) {
+            recalculate_systems_on_real_estate($realEstateId, $user['id']);
             flash_set('success', 'Part added.');
             redirect('real_estate.php?real_estate=' . $realEstateId);
         }
@@ -64,14 +70,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'max_area_sqft' => (float) ($_POST['max_area_sqft'] ?? 0),
             'efficiency_percent' => (float) ($_POST['efficiency_percent'] ?? 100),
         ])) {
+            recalculate_systems_on_real_estate((int) $part['real_estate_id'], $user['id']);
             flash_set('success', 'Part updated.');
             redirect('real_estate.php?real_estate=' . (int) $part['real_estate_id']);
         }
     } elseif ($action === 'delete_part') {
         $partId = (int) ($_POST['part_id'] ?? 0);
         $part = get_owned_real_estate_part($partId, $user['id']);
-        delete_real_estate_part($partId, $user['id']);
-        if ($part) {
+        if ($part && delete_real_estate_part($partId, $user['id'])) {
+            recalculate_systems_on_real_estate((int) $part['real_estate_id'], $user['id']);
             flash_set('success', 'Part deleted.');
             redirect('real_estate.php?real_estate=' . (int) $part['real_estate_id']);
         }
@@ -157,6 +164,14 @@ require __DIR__ . '/includes/layout_top.php';
       Contact: <a href="<?= e(url('contacts.php')) ?>" class="text-blue-600 hover:underline"><?= e(contact_display_label($assignedContact)) ?></a>
     </p>
     <?php endif; ?>
+
+    <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+      <?php if ($re['is_consumer']): ?><span class="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-blue-700">Consumer</span><?php endif; ?>
+      <?php if ($re['is_producer']): ?><span class="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">Producer</span><?php endif; ?>
+      <?php if ($re['usage_priority'] !== null): ?><span class="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">Usage priority <?= (int) $re['usage_priority'] ?></span><?php endif; ?>
+      <?php if ($re['usage_share_percent'] !== null): ?><span class="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">Usage <?= rtrim(rtrim(number_format((float) $re['usage_share_percent'], 2), '0'), '.') ?>%</span><?php endif; ?>
+      <?php if ($re['production_share_percent'] !== null): ?><span class="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">Production <?= rtrim(rtrim(number_format((float) $re['production_share_percent'], 2), '0'), '.') ?>%</span><?php endif; ?>
+    </div>
 
     <p class="mb-1 mt-4 text-xs font-medium uppercase tracking-wide text-slate-400">
       <?= count($systems) ?> System<?= count($systems) === 1 ? '' : 's' ?>
@@ -269,6 +284,47 @@ require __DIR__ . '/includes/layout_top.php';
         </select>
       </div>
 
+      <div class="mb-5">
+        <h4 class="mb-2 text-sm font-semibold text-slate-700">Grid Role</h4>
+        <p class="mb-2 text-xs text-slate-400">
+          To be part of a microgrid, a property must consume energy, produce energy, or both.
+        </p>
+        <div class="mb-3 flex gap-4">
+          <label class="flex items-center gap-1.5 text-sm text-slate-700">
+            <input type="checkbox" name="is_consumer" id="rem-is_consumer" class="rounded border-slate-300"> Consumer
+          </label>
+          <label class="flex items-center gap-1.5 text-sm text-slate-700">
+            <input type="checkbox" name="is_producer" id="rem-is_producer" class="rounded border-slate-300"> Producer
+          </label>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="mb-1 block text-xs text-slate-500" for="rem-usage_share_percent">Usage Share %</label>
+            <input type="number" step="0.01" min="0" max="100" name="usage_share_percent" id="rem-usage_share_percent"
+                   placeholder="e.g. 25" class="field w-full">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs text-slate-500" for="rem-production_share_percent">Production Share %</label>
+            <input type="number" step="0.01" min="0" max="100" name="production_share_percent" id="rem-production_share_percent"
+                   placeholder="e.g. 10" class="field w-full">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs text-slate-500" for="rem-usage_priority">Usage Priority</label>
+            <select name="usage_priority" id="rem-usage_priority" class="field w-full">
+              <option value="">N/A</option>
+              <option value="1">1 (highest)</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4 (lowest)</option>
+            </select>
+          </div>
+        </div>
+        <p class="mt-2 text-xs text-slate-400">
+          Percentages are of a microgrid's total usage/production, not this property's own consumption. Leave blank
+          until this property is actually on a microgrid.
+        </p>
+      </div>
+
       <div class="flex gap-2">
         <button type="button" onclick="closeRealEstateModal()"
                 class="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
@@ -279,7 +335,8 @@ require __DIR__ . '/includes/layout_top.php';
 </div>
 
 <script>
-  const realEstateModalFields = ['name', 'street_number', 'street_name', 'unit', 'city', 'state', 'zip', 'country', 'contact_id'];
+  const realEstateModalFields = ['name', 'street_number', 'street_name', 'unit', 'city', 'state', 'zip', 'country', 'contact_id',
+    'usage_share_percent', 'production_share_percent', 'usage_priority'];
 
   function openRealEstateModal(realEstate) {
     const modal = document.getElementById('real-estate-modal');
@@ -291,6 +348,10 @@ require __DIR__ . '/includes/layout_top.php';
     realEstateModalFields.forEach(f => {
       document.getElementById('rem-' + f).value = isEdit ? (realEstate[f] || '') : '';
     });
+    // Checkboxes: default to checked (consumer + producer) for a brand-new
+    // property, matching the database's own defaults.
+    document.getElementById('rem-is_consumer').checked = isEdit ? !!Number(realEstate.is_consumer) : true;
+    document.getElementById('rem-is_producer').checked = isEdit ? !!Number(realEstate.is_producer) : true;
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }

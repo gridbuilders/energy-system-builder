@@ -15,6 +15,18 @@ $priceIsLocked = !empty($systemMicrogrids);
 
 $errors = [];
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_role') {
+    csrf_verify();
+    update_system_details($systemId, $user['id'], [
+        'name' => $system['name'],
+        'real_estate_id' => (int) $system['real_estate_id'],
+        'owner_type' => $_POST['owner_type'] ?? 'real_estate',
+        'producer_rights' => $_POST['producer_rights'] ?? 'real_estate',
+    ]);
+    flash_set('success', 'Grid participation settings saved.');
+    redirect('system_edit.php?system=' . $systemId);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
 
@@ -315,6 +327,34 @@ require __DIR__ . '/includes/layout_top.php';
           class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
     Edit address / contact &rarr;
   </button>
+</div>
+
+<div class="mb-6 rounded-xl border border-slate-200 bg-white p-4">
+  <h3 class="mb-2 text-sm font-semibold text-slate-700">Grid Participation</h3>
+  <form method="post" class="flex flex-wrap items-end gap-3">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="update_role">
+    <input type="hidden" name="system_id" value="<?= $systemId ?>">
+    <div>
+      <label class="mb-1 block text-xs text-slate-500" for="owner_type">Hardware owned by</label>
+      <select name="owner_type" id="owner_type" class="field">
+        <option value="real_estate" <?= $system['owner_type'] === 'real_estate' ? 'selected' : '' ?>>Real Estate (host)</option>
+        <option value="grid" <?= $system['owner_type'] === 'grid' ? 'selected' : '' ?>>Grid (Managing Operator)</option>
+      </select>
+    </div>
+    <?php if (!empty($systemMicrogrids)): ?>
+    <div>
+      <label class="mb-1 block text-xs text-slate-500" for="producer_rights">First use of this System's production</label>
+      <select name="producer_rights" id="producer_rights" class="field">
+        <option value="real_estate" <?= $system['producer_rights'] === 'real_estate' ? 'selected' : '' ?>>Real Estate (host uses it first)</option>
+        <option value="grid" <?= $system['producer_rights'] === 'grid' ? 'selected' : '' ?>>Grid (shared to the microgrid first)</option>
+      </select>
+    </div>
+    <?php else: ?>
+    <p class="text-xs text-slate-400">Add this System to a microgrid to set who gets first use of its production.</p>
+    <?php endif; ?>
+    <button type="submit" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">Save</button>
+  </form>
 </div>
 
 <?php if (!empty($errors)): ?>

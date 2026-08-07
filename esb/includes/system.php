@@ -126,6 +126,20 @@ function fetch_by_id(string $table, int $id): ?array
  * upserts the snapshot into the `calculations` table. Returns the fresh
  * calculation array, or null if the system has no inputs yet.
  */
+/**
+ * Recalculates every System sitting on a given Real Estate. Called
+ * whenever that property's Parts change (added/edited/deleted) so a
+ * System's stored panel_layout - and everything downstream of panel count
+ * (battery/MPPT/cost) - stays in sync without the user having to manually
+ * re-open and re-save each System.
+ */
+function recalculate_systems_on_real_estate(int $realEstateId, int $userId): void
+{
+    foreach (get_real_estate_systems($realEstateId, $userId) as $system) {
+        recalculate_system((int) $system['id']);
+    }
+}
+
 function recalculate_system(int $systemId): ?array
 {
     $bundle = get_inputs_bundle($systemId);
@@ -149,11 +163,13 @@ function recalculate_system(int $systemId): ?array
 
     $panel = $bundle['panel'] ?? null_panel_stub();
     $mppt = $bundle['mppt'] ?? null_mppt_stub();
-    $calc = calculate_system($bundle['inputs'], $panel, $mppt, $bundle['battery'], $bundle['location']);
+    $system = fetch_by_id('systems', $systemId);
+    $parts = $system ? list_real_estate_parts_unchecked((int) $system['real_estate_id']) : [];
+    $calc = calculate_system($bundle['inputs'], $panel, $mppt, $bundle['battery'], $bundle['location'], $parts);
 
     $columns = [
         'daily_kwh_raw','daily_kwh_adjusted','daily_ah_demand',
-        'array_w_needed','panel_count','array_w_actual','array_area_sqft','array_area_sqm',
+        'array_w_needed','panel_count','array_w_actual','array_area_sqft','array_area_sqm','panel_layout_json',
         'bank_ah_needed','batteries_series','batteries_parallel','batteries_total',
         'bank_ah_actual','bank_kwh_actual','battery_exceeds_max','independent_banks_needed','parallel_per_bank',
         'inverter_cont_w','inverter_surge_w',
@@ -536,13 +552,21 @@ function resolve_real_estate_id(int $userId, array $details, string $fallbackNam
  * systems.php working exactly as before, while still modeling the
  * System/Real Estate split correctly underneath.
  */
+/** Validates a producer_rights/owner_type value against the enum, defaulting to 'real_estate'. */
+function normalize_system_role(?string $value): string
+{
+    return $value === 'grid' ? 'grid' : 'real_estate';
+}
+
 function create_default_system(int $userId, string $name, array $details = []): int
 {
     $pdo = db();
     $realEstateId = resolve_real_estate_id($userId, $details, $name);
+    $producerRights = normalize_system_role($details['producer_rights'] ?? null);
+    $ownerType = normalize_system_role($details['owner_type'] ?? null);
 
-    $stmt = $pdo->prepare('INSERT INTO systems (user_id, name, real_estate_id) VALUES (?, ?, ?)');
-    $stmt->execute([$userId, $name, $realEstateId]);
+    $stmt = $pdo->prepare('INSERT INTO systems (user_id, name, real_estate_id, producer_rights, owner_type) VALUES (?, ?, ?, ?, ?)');
+    $stmt->execute([$userId, $name, $realEstateId, $producerRights, $ownerType]);
     $systemId = (int) $pdo->lastInsertId();
 
     $firstId = function (string $table): int {
@@ -592,9 +616,16 @@ function update_system_details(int $systemId, int $userId, array $details): bool
         return false;
     }
     $realEstateId = resolve_real_estate_id($userId, $details, $details['name']);
+    $producerRights = normalize_system_role($details['producer_rights'] ?? null);
+    $ownerType = normalize_system_role($details['owner_type'] ?? null);
 
     $stmt = db()->prepare('UPDATE systems SET name = :name, real_estate_id = :real_estate_id,
+        producer_rights = :producer_rights, owner_type = :owner_type,
         updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-    $stmt->execute(['id' => $systemId, 'name' => $details['name'], 'real_estate_id' => $realEstateId]);
+    $stmt->execute([
+        'id' => $systemId, 'name' => $details['name'], 'real_estate_id' => $realEstateId,
+        'producer_rights' => $producerRights, 'owner_type' => $ownerType,
+    ]);
+    recalculate_system($systemId); // Real Estate (and its Parts) may have changed - keep panel_layout in sync
     return true;
 }
